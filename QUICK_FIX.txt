@@ -1,0 +1,293 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║              🔧 RAILWAY BUILD ERROR - QUICK FIX GUIDE 🔧                  ║
+║                                                                            ║
+║                      ".env": not found error                               ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+
+🎯 THE PROBLEM:
+
+  Dockerfile mencoba copy .env file yang tidak ada di GitHub repository.
+  
+  Error Message:
+  ─────────────
+  ERROR: failed to compute cache key: 
+  failed to calculate checksum of ref xbfk flcf5u6621h5::vJyq04fsf7ndpGevhkohJluo: 
+  ".env": not found
+
+
+❌ WHY THIS HAPPENS:
+
+  1. .env tidak boleh di-commit ke GitHub (security risk)
+  2. Dockerfile lama mencoba COPY .env 
+  3. File tidak ada → build gagal
+
+
+✅ THE SOLUTION:
+
+  Update Dockerfile untuk HANYA copy code files, BUKAN .env
+  
+  Railway otomatis inject BOT_TOKEN via environment variables
+  Jadi tidak perlu .env file!
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🚀 STEP 1: UPDATE DOCKERFILE
+
+File sudah diupdate di: /mnt/user-data/outputs/Dockerfile
+
+OLD (❌ Wrong):
+───────────────
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --only=production
+COPY bot.js .
+COPY .env .env.example ./              ← ❌ THIS LINE IS WRONG!
+RUN cp .env.example .env || true
+...
+
+
+NEW (✅ Correct):
+────────────────
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --only=production
+COPY bot.js .
+# Note: .env is NOT copied (never commit .env to git!)
+# Railway will inject BOT_TOKEN via environment variables
+...
+
+
+📋 WHAT CHANGED:
+
+  ❌ Removed: COPY .env .env.example ./
+  ❌ Removed: RUN cp .env.example .env || true
+  
+  ✅ Kept: COPY package*.json ./
+  ✅ Kept: COPY bot.js .
+  ✅ Added: Comments explaining why
+  
+  That's it! Simple fix.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📥 STEP 2: DOWNLOAD & UPDATE GITHUB
+
+OPTION A: GitHub Web (Easiest)
+───────────────────────────────
+
+1. Go to your GitHub repo
+   https://github.com/YOUR_USERNAME/bean-mining-bot
+
+2. Click: Dockerfile (in the file list)
+
+3. Click: Edit (pencil icon on top right)
+
+4. Delete ALL content
+
+5. Paste NEW content:
+
+───────────────────────────────────────────────────────────────
+
+FROM node:20-alpine
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Copy application files
+COPY bot.js .
+
+# Note: .env is NOT copied (never commit .env to git!)
+# Railway will inject BOT_TOKEN via environment variables
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD node -e "console.log('ok')" || exit 1
+
+# Start the bot
+CMD ["npm", "start"]
+
+───────────────────────────────────────────────────────────────
+
+6. Scroll down → Click "Commit changes"
+
+7. Commit message: "Fix: Remove .env copy from Dockerfile"
+
+8. Click "Commit changes" button
+
+
+OPTION B: Using Git CLI
+─────────────────────
+
+cd bean-mining-bot
+
+# Replace Dockerfile dengan yang baru
+# (copy content dari atas)
+
+git add Dockerfile
+git commit -m "Fix: Remove .env copy from Dockerfile"
+git push origin main
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚙️ STEP 3: REDEPLOY DI RAILWAY
+
+1. Go to: https://railway.app
+
+2. Select your project
+
+3. Click: Deployments (left sidebar)
+
+4. Find latest deployment dengan status ❌ Failed
+
+5. Click: ⟳ Redeploy (button)
+
+6. Wait 3-5 minutes...
+
+   Status akan berubah:
+   ❌ Failed → 🟡 Building → ✅ Success
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ STEP 4: VERIFY BOT WORKS
+
+1. Tunggu status = ✅ Success
+
+2. Click: Logs (tab)
+
+3. Cari text:
+   ✅ Bot is running. Press Ctrl+C to stop.
+
+4. Open Telegram
+
+5. Find your bot by username
+
+6. Send: /start
+
+7. Bot should respond dengan menu ✓
+
+If Bot responds → SUCCESS! 🎉
+If Bot doesn't respond → Check next section
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🆘 TROUBLESHOOTING
+
+❌ Build masih Failed
+
+  → Refresh page: Ctrl+Shift+R
+  → Wait 1 minute
+  → Redeploy again
+
+❌ Build Success tapi Bot tidak respond
+
+  1. Check Railway Logs - ada error?
+  2. Verify BOT_TOKEN di Railway Settings → Variables
+  3. Make sure BOT_TOKEN tidak punya space di awal/akhir
+  4. Restart service: Redeploy again
+
+❌ "still can't find Dockerfile"
+
+  Pastikan:
+  • File named exactly "Dockerfile" (capital D)
+  • File ada di root level (not in subfolder)
+  • File di-push ke GitHub
+
+❌ ".env.example still needed?"
+
+  Tidak wajib, tapi recommended untuk:
+  • Template untuk development
+  • Documentation
+  • Help others understand what env vars needed
+
+  Boleh di-remove atau di-keep, tidak akan affect build
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📚 UNDERSTAND THE FIX
+
+How Environment Variables Work:
+
+  GitHub Repository
+      ↓
+  Dockerfile (build stage)
+      ↓
+  Docker Image (no .env file needed)
+      ↓
+  Railway Container
+      + BOT_TOKEN injected from Railway Settings
+      ↓
+  Running Bot
+      + process.env.BOT_TOKEN available ✓
+      + Bot authenticates ✓
+
+
+Why .env NOT in Docker:
+
+  .env = sensitive configuration
+  
+  NEVER:
+    • Commit to Git
+    • Include in Docker image
+    • Expose in build logs
+  
+  ALWAYS:
+    • Keep locally only
+    • Inject at runtime
+    • Use environment variables
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🎯 SUMMARY
+
+Old Dockerfile:   ❌ Tried to copy .env → Build failed
+New Dockerfile:   ✅ Only copy code → Railway injects variables → Works!
+
+Changes:
+  • Remove 2 lines (COPY .env, RUN cp .env.example)
+  • Add comments explaining why
+  • Keep everything else same
+
+Result:
+  • Build succeeds ✅
+  • Bot runs 24/7 ✓
+  • No secrets in Git ✓
+  • Professional setup ✓
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✨ YOU'RE READY!
+
+  1. ✅ Update Dockerfile
+  2. ✅ Push to GitHub
+  3. ✅ Redeploy in Railway
+  4. ✅ Verify bot works
+
+  Expected outcome: ✅ SUCCESS
+
+
+Need help?
+  → Check FIX_RAILWAY_ERROR.md (detailed guide)
+  → Check Railway Logs (error details)
+  → Redeploy again (sometimes just needs retry)
+
+
+Good luck! 🚀
